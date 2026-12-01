@@ -226,9 +226,18 @@ const sameRepository = (a, b) => {
   return plain(a) === plain(b);
 };
 
+/** Whether two registry entries name the same repository, tag and commit. */
+const sameEntry = (a, b) =>
+  sameRepository(a.repository, b.repository) &&
+  a.tag === b.tag &&
+  a.commit === b.commit;
+
 let organizationNames;
 
-/** The name each public template in photon-comm has, mapped to its repository. */
+/**
+ * The name each public template in photon-comm has, mapped to its repository.
+ * An archived one was delisted, and its name stays taken.
+ */
 const takenNames = async () => {
   if (!organizationNames) {
     organizationNames = new Map();
@@ -237,9 +246,6 @@ const takenNames = async () => {
         `/orgs/${ORGANIZATION}/repos?type=public&per_page=100&page=${page}`
       );
       for (const repository of repositories) {
-        if (repository.archived) {
-          continue;
-        }
         const text = await contents(
           repository.full_name,
           "photon.jsonc",
@@ -388,13 +394,35 @@ export const checkCommit = async ({
           `photon.jsonc names the template ${manifest.name}, but its file is templates/${name}.json.`
         )
   );
-  if (newName) {
-    const taken = (await takenNames()).get(manifest.name);
+  // Deployments record a template's name and version, so a listed template
+  // keeps its name, and a delisted one's name isn't given to another.
+  const file = `templates/${name}.json`;
+  const renamed = listings.find((listing) => listing.file !== file);
+  if (renamed) {
     results.push(
-      taken
-        ? fail(`The name ${manifest.name} is taken by ${taken}.`)
-        : pass(`The name ${manifest.name} isn't taken in ${ORGANIZATION}.`)
+      fail(
+        `This template was listed as ${renamed.file}; a template keeps the name it was listed with.`
+      )
     );
+  } else if (newName) {
+    // Every listing is this file's, newest first.
+    const [last] = listings;
+    if (last && !sameRepository(last.repository, entry.repository)) {
+      results.push(
+        fail(
+          `${file} was listed for ${last.repository}; a delisted template's name isn't given to another one.`
+        )
+      );
+    } else if (last) {
+      results.push(pass(`The name ${name} was listed for this repository before.`));
+    } else {
+      const taken = (await takenNames()).get(manifest.name);
+      results.push(
+        taken
+          ? fail(`The name ${manifest.name} is taken by ${taken}.`)
+          : pass(`The name ${manifest.name} isn't taken in ${ORGANIZATION}.`)
+      );
+    }
   }
 
   if (previous && !sameRepository(previous.repository, entry.repository)) {
@@ -412,33 +440,27 @@ export const checkCommit = async ({
       )
     );
   } else if (listings.length > 0) {
-    const listed = [];
-    for (const listing of listings) {
-      listed.push({
-        at: listing.at,
-        version: listedVersion(
-          await contents(listing.slug, "photon.jsonc", listing.commit)
-        ),
-      });
-    }
-    const unread = listed.find(({ version }) => version === null);
-    if (unread) {
+    // Each listing had to be higher than every one before it, and a rollback
+    // repeats an earlier one, so the latest listing that repeats none holds
+    // the highest version.
+    const highest = listings.find(
+      (listing, i) =>
+        !listings.slice(i + 1).some((earlier) => sameEntry(earlier, listing))
+    );
+    const listed = listedVersion(
+      await contents(highest.slug, "photon.jsonc", highest.commit)
+    );
+    const at = highest.at.slice(0, 7);
+    if (listed === null) {
       results.push(
-        fail(
-          `The photon.jsonc listed at registry commit ${unread.at.slice(0, 7)} has no version to compare with.`
-        )
+        fail(`The photon.jsonc listed at registry commit ${at} has no version to compare with.`)
       );
     } else {
-      const highest = listed.reduce((a, b) =>
-        compareVersions(b.version, a.version) > 0 ? b : a
-      );
       results.push(
-        compareVersions(manifest.version, highest.version) > 0
-          ? pass(
-              `Version ${manifest.version} is higher than every version listed before; the highest is ${highest.version}.`
-            )
+        compareVersions(manifest.version, listed) > 0
+          ? pass(`Version ${manifest.version} is higher than ${listed}, the highest listed before.`)
           : fail(
-              `Version ${manifest.version} has to be higher than every version listed before; ${highest.version} was listed at registry commit ${highest.at.slice(0, 7)}.`
+              `Version ${manifest.version} has to be higher than ${listed}, listed at registry commit ${at}.`
             )
       );
     }
@@ -599,12 +621,7 @@ export const checkEntry = async ({
       sameRepository(listing.repository, entry.repository)
   );
   // An entry listed before, as a rollback restores, had its tag checked then.
-  const relisted = listings.find(
-    (listing) =>
-      sameRepository(listing.repository, entry.repository) &&
-      listing.tag === entry.tag &&
-      listing.commit === entry.commit
-  );
+  const relisted = listings.find((listing) => sameEntry(listing, entry));
 
   let tagged;
   try {
