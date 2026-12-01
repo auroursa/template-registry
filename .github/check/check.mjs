@@ -508,11 +508,15 @@ export const checkCommit = async ({
       }
       directory = posix.dirname(directory);
     }
-    // Once a requirements.txt has a hash, pip checks every dependency against one.
+    // Once a requirements.txt has a hash, pip checks every dependency against
+    // one. A hash in a comment doesn't count, and pip takes only these three.
     return (
       posix.basename(path) === "requirements.txt" &&
-      /--hash[=\s]+sha256:/.test(
-        (await contents(entry.slug, path, entry.commit)) ?? ""
+      /--hash[=\s]+sha(?:256|384|512):/.test(
+        ((await contents(entry.slug, path, entry.commit)) ?? "").replace(
+          /(^|\s)#.*$/gm,
+          ""
+        )
       )
     );
   };
@@ -655,9 +659,11 @@ export const checkEntry = async ({
   results.push(
     ...(await checkCommit({ entry, listings, name, newName, previous, relisted }))
   );
+  // Two dots: the diff from the listed commit itself, not from where the two
+  // histories meet, which differ once the author rewrites history.
   const review =
     previous && sameRepository(previous.repository, entry.repository)
-      ? `https://github.com/${entry.slug}/compare/${previous.commit}...${entry.commit}`
+      ? `https://github.com/${entry.slug}/compare/${previous.commit}..${entry.commit}`
       : `https://github.com/${entry.slug}/tree/${entry.commit}`;
   return { results, review };
 };
