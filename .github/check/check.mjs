@@ -28,24 +28,32 @@ const COMMIT = /^[0-9a-f]{40}$/;
 const PINNED = /@sha256:[0-9a-f]{64}$/;
 const VERSION = /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?$/;
 
-/** Lockfiles a build installs from, so one commit always installs the same dependencies. */
-const LOCKFILES = new Set([
-  "package-lock.json",
-  "npm-shrinkwrap.json",
-  "pnpm-lock.yaml",
-  "yarn.lock",
-  "bun.lock",
-  "bun.lockb",
-  "deno.lock",
-  "uv.lock",
-  "poetry.lock",
-  "Pipfile.lock",
-  "pdm.lock",
-  "Cargo.lock",
-  "go.sum",
-  "Gemfile.lock",
-  "composer.lock",
-  "mix.lock",
+/**
+ * Dependency manifests, each with the lockfiles that pin what it declares, so
+ * one commit always installs the same dependencies.
+ */
+const MANIFESTS = new Map([
+  [
+    "package.json",
+    [
+      "package-lock.json",
+      "npm-shrinkwrap.json",
+      "pnpm-lock.yaml",
+      "yarn.lock",
+      "bun.lock",
+      "bun.lockb",
+    ],
+  ],
+  ["deno.json", ["deno.lock"]],
+  ["deno.jsonc", ["deno.lock"]],
+  ["pyproject.toml", ["uv.lock", "poetry.lock", "pdm.lock"]],
+  ["requirements.txt", ["uv.lock", "poetry.lock", "pdm.lock"]],
+  ["Pipfile", ["Pipfile.lock"]],
+  ["Cargo.toml", ["Cargo.lock"]],
+  ["go.mod", ["go.sum"]],
+  ["Gemfile", ["Gemfile.lock"]],
+  ["composer.json", ["composer.lock"]],
+  ["mix.exs", ["mix.lock"]],
 ]);
 
 const pass = (text) => ({ ok: true, text });
@@ -294,11 +302,48 @@ const parseEntry = (text) => {
 };
 
 /**
+ * Every entry the registry has listed on main, newest first, with the file it
+ * was in and the registry commit that listed it.
+ */
+const registryHistory = async () => {
+  const { stdout } = await run(
+    "git",
+    ["log", "--diff-filter=AMR", "--format=%H", "--name-only", "--", "templates/"],
+    { timeout: 60_000 }
+  );
+  const history = [];
+  let at;
+  for (const line of stdout.split("\n").filter(Boolean)) {
+    if (COMMIT.test(line)) {
+      at = line;
+    } else if (ENTRY_FILE.test(line)) {
+      const { stdout: text } = await run("git", ["show", `${at}:${line}`], {
+        timeout: 60_000,
+      });
+      const entry = parseEntry(text);
+      if (!entry.error) {
+        history.push({ ...entry, at, file: line });
+      }
+    }
+  }
+  return history;
+};
+
+/**
  * Checks one template at the commit its registry file names, once the tag is
  * known to point there. `previous` is its entry on main, if it has one, and
- * `newName` says whether the name is new to the registry.
+ * `newName` says whether the name is new to the registry. `listings` are the
+ * entries the template was listed with on main, and `relisted` is the one
+ * this entry matches, if a rollback restores it.
  */
-export const checkCommit = async ({ entry, name, newName, previous }) => {
+export const checkCommit = async ({
+  entry,
+  listings = [],
+  name,
+  newName,
+  previous,
+  relisted,
+}) => {
   const results = [];
   const tree = await treeAt(entry.slug, entry.commit);
   if (!tree) {
@@ -352,28 +397,49 @@ export const checkCommit = async ({ entry, name, newName, previous }) => {
     );
   }
 
-  if (previous) {
-    if (!sameRepository(previous.repository, entry.repository)) {
-      results.push(
-        note(
-          `The repository changes from ${previous.repository} to ${entry.repository}.`
-        )
-      );
-    }
-    const listed = listedVersion(
-      await contents(previous.slug, "photon.jsonc", previous.commit)
+  if (previous && !sameRepository(previous.repository, entry.repository)) {
+    results.push(
+      note(
+        `The repository changes from ${previous.repository} to ${entry.repository}.`
+      )
     );
-    if (listed) {
-      results.push(
-        compareVersions(manifest.version, listed) > 0
-          ? pass(`Version ${manifest.version} is higher than the listed ${listed}.`)
-          : fail(`Version ${manifest.version} has to be higher than the listed ${listed}.`)
-      );
-    } else {
+  }
+  // One version number for one commit, so deployments can be traced by version.
+  if (relisted) {
+    results.push(
+      note(
+        `This entry was listed at registry commit ${relisted.at.slice(0, 7)}, so its version doesn't have to be higher.`
+      )
+    );
+  } else if (listings.length > 0) {
+    const listed = [];
+    for (const listing of listings) {
+      listed.push({
+        at: listing.at,
+        version: listedVersion(
+          await contents(listing.slug, "photon.jsonc", listing.commit)
+        ),
+      });
+    }
+    const unread = listed.find(({ version }) => version === null);
+    if (unread) {
       results.push(
         fail(
-          `The listed photon.jsonc at ${previous.commit} has no version to compare with.`
+          `The photon.jsonc listed at registry commit ${unread.at.slice(0, 7)} has no version to compare with.`
         )
+      );
+    } else {
+      const highest = listed.reduce((a, b) =>
+        compareVersions(b.version, a.version) > 0 ? b : a
+      );
+      results.push(
+        compareVersions(manifest.version, highest.version) > 0
+          ? pass(
+              `Version ${manifest.version} is higher than every version listed before; the highest is ${highest.version}.`
+            )
+          : fail(
+              `Version ${manifest.version} has to be higher than every version listed before; ${highest.version} was listed at registry commit ${highest.at.slice(0, 7)}.`
+            )
       );
     }
   }
@@ -407,37 +473,72 @@ export const checkCommit = async ({ entry, name, newName, previous }) => {
     }
   }
 
-  const lockfiles = [...tree.files].filter((path) =>
-    LOCKFILES.has(posix.basename(path))
-  );
-  const roots = [];
+  /** Whether a lockfile next to a manifest or above it, within `limit`, pins it. */
+  const isLocked = async (path, limit) => {
+    const lockfiles = MANIFESTS.get(posix.basename(path));
+    for (let directory = posix.dirname(path); isUnder(directory, limit); ) {
+      const prefix = directory === "." ? "" : `${directory}/`;
+      if (lockfiles.some((lockfile) => tree.files.has(`${prefix}${lockfile}`))) {
+        return true;
+      }
+      if (directory === ".") {
+        break;
+      }
+      directory = posix.dirname(directory);
+    }
+    // Once a requirements.txt has a hash, pip checks every dependency against one.
+    return (
+      posix.basename(path) === "requirements.txt" &&
+      /--hash[=\s]+sha256:/.test(
+        (await contents(entry.slug, path, entry.commit)) ?? ""
+      )
+    );
+  };
+  // Railway pulls only its root directory, so the lockfile has to be in it;
+  // Vercel also installs from a workspace's lockfile above its root.
+  const scopes = [];
   if (railway) {
-    // Railway pulls only its root directory, so the lockfile has to be in it.
     const root = fromRoot(railway.rootDirectory);
-    roots.push({
-      found: lockfiles.some((path) => isUnder(path, root)),
-      where: root === "." ? "the repository" : root,
-    });
+    scopes.push({ limit: root, root });
   }
   if (vercel) {
-    // Vercel also installs from a workspace's lockfile above the root directory.
-    const root = fromRoot(vercel.rootDirectory);
-    roots.push({
-      found: lockfiles.some((path) => isUnder(root, posix.dirname(path))),
-      where: root === "." ? "the repository's root" : `${root} or above it`,
-    });
+    scopes.push({ limit: ".", root: fromRoot(vercel.rootDirectory) });
   }
-  if (roots.length === 0) {
-    roots.push({ found: lockfiles.length > 0, where: "the repository" });
+  if (scopes.length === 0) {
+    scopes.push({ limit: ".", root: "." });
   }
-  for (const { found, where } of roots) {
-    results.push(
-      found
-        ? pass(`There's a lockfile in ${where}.`)
-        : fail(
-            `There's no lockfile in ${where}, such as ${[...LOCKFILES].slice(0, 4).join(", ")}.`
-          )
+  for (const { limit, root } of scopes) {
+    const where = root === "." ? "the repository" : root;
+    const manifests = [...tree.files].filter(
+      (path) => MANIFESTS.has(posix.basename(path)) && isUnder(path, root)
     );
+    if (manifests.length === 0) {
+      results.push(
+        note(
+          `There's no dependency manifest in ${where}, such as package.json or pyproject.toml, so no lockfile is needed.`
+        )
+      );
+      continue;
+    }
+    const unlocked = [];
+    for (const path of manifests) {
+      if (!(await isLocked(path, limit))) {
+        unlocked.push(path);
+      }
+    }
+    if (unlocked.length === 0) {
+      results.push(
+        pass(`Each dependency manifest in ${where} has a lockfile: ${manifests.join(", ")}.`)
+      );
+    }
+    for (const path of unlocked) {
+      const [lockfile] = MANIFESTS.get(posix.basename(path));
+      results.push(
+        fail(
+          `${path} has no lockfile next to it or above it${limit === "." ? "" : ` within ${limit}`}, such as ${lockfile}${posix.basename(path) === "requirements.txt" ? ", and doesn't pin its dependencies with --hash" : ""}.`
+        )
+      );
+    }
   }
 
   const { guide } = manifest.selfRun;
@@ -470,17 +571,40 @@ export const checkCommit = async ({ entry, name, newName, previous }) => {
 };
 
 /**
- * Checks one registry file a pull request adds or changes. `previousText` is
- * the entry it replaces on main, if any, and `newName` says whether the
- * template's name is new to the registry.
+ * Checks one registry file a pull request adds or changes. `before` is the
+ * file's path on main, `previousText` the entry it replaces there, if any,
+ * and `newName` says whether the template's name is new to the registry.
+ * `history` is every entry the registry has listed on main.
  */
-export const checkEntry = async ({ name, newName, previousText, text }) => {
+export const checkEntry = async ({
+  before,
+  history = [],
+  name,
+  newName,
+  previousText,
+  text,
+}) => {
   const entry = parseEntry(text);
   if (entry.error) {
     return { results: [fail(entry.error)] };
   }
   const listed = previousText === null ? null : parseEntry(previousText);
   const previous = listed?.error ? null : listed;
+  // The entries this template was listed with: its file's, and those of any
+  // file naming its repository, which a rename leaves behind. A repository
+  // holds one template, at its root.
+  const listings = history.filter(
+    (listing) =>
+      listing.file === before ||
+      sameRepository(listing.repository, entry.repository)
+  );
+  // An entry listed before, as a rollback restores, had its tag checked then.
+  const relisted = listings.find(
+    (listing) =>
+      sameRepository(listing.repository, entry.repository) &&
+      listing.tag === entry.tag &&
+      listing.commit === entry.commit
+  );
 
   let tagged;
   try {
@@ -490,7 +614,16 @@ export const checkEntry = async ({ name, newName, previousText, text }) => {
       results: [fail(`${entry.repository} can't be read; it has to be a public repository.`)],
     };
   }
-  if (tagged !== entry.commit) {
+  const results = [];
+  if (tagged === entry.commit) {
+    results.push(pass(`Tag ${entry.tag} points to ${entry.commit}.`));
+  } else if (relisted) {
+    results.push(
+      note(
+        `Tag ${entry.tag} no longer points to ${entry.commit}, but it did when registry commit ${relisted.at.slice(0, 7)} listed it.`
+      )
+    );
+  } else {
     return {
       results: [
         fail(
@@ -502,9 +635,9 @@ export const checkEntry = async ({ name, newName, previousText, text }) => {
       ],
     };
   }
-
-  const results = [pass(`Tag ${entry.tag} points to ${entry.commit}.`)];
-  results.push(...(await checkCommit({ entry, name, newName, previous })));
+  results.push(
+    ...(await checkCommit({ entry, listings, name, newName, previous, relisted }))
+  );
   const review =
     previous && sameRepository(previous.repository, entry.repository)
       ? `https://github.com/${entry.slug}/compare/${previous.commit}...${entry.commit}`
@@ -538,6 +671,7 @@ const main = async () => {
 
   const reports = [];
   const outside = [];
+  let history;
   for (const file of files) {
     const path = file.filename;
     if (!path.startsWith("templates/")) {
@@ -556,17 +690,21 @@ const main = async () => {
       });
       continue;
     }
-    // main, checked out here, holds the entry as it's listed now.
+    // main, checked out here with its history, holds the entry as it's listed
+    // now and every entry it was listed with before.
     const before = file.status === "renamed" ? file.previous_filename : path;
     const previousText =
       ENTRY_FILE.test(before) && existsSync(before)
         ? readFileSync(before, "utf8")
         : null;
     try {
+      history ??= await registryHistory();
       const text = await contents(repository, path, head);
       reports.push({
         path,
         ...(await checkEntry({
+          before,
+          history,
           name: match[1],
           newName: previousText === null || before !== path,
           previousText,
