@@ -7,6 +7,7 @@
 // GitHub's API and git ls-remote, and never runs code from either.
 
 import { execFile } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { posix } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -184,11 +185,48 @@ const compareVersions = (a, b) => {
   return 0;
 };
 
+/**
+ * A Dockerfile's instructions, with lines joined as Docker joins them: a
+ * parser directive at the top can make ` the escape character instead of \,
+ * and comment lines are dropped, never continued.
+ */
+const dockerInstructions = (dockerfile) => {
+  const lines = dockerfile.split(/\r?\n/);
+  let escape = "\\";
+  for (const line of lines) {
+    const directive = /^#\s*([A-Za-z][A-Za-z0-9]*)\s*=\s*(.+?)\s*$/.exec(line);
+    if (!directive) {
+      break;
+    }
+    if (directive[1].toLowerCase() === "escape" && directive[2] === "`") {
+      escape = "`";
+    }
+  }
+  const continued = new RegExp(`\\${escape}[ \\t]*$`);
+  const instructions = [];
+  let current = null;
+  for (const line of lines) {
+    if (/^\s*#/.test(line) || (current !== null && line.trim() === "")) {
+      continue;
+    }
+    const text = line.replace(continued, "");
+    current = current === null ? text : `${current} ${text}`;
+    if (!continued.test(line)) {
+      instructions.push(current);
+      current = null;
+    }
+  }
+  if (current !== null) {
+    instructions.push(current);
+  }
+  return instructions;
+};
+
 /** Each image a Dockerfile builds FROM without pinning it by digest. */
 const unpinnedImages = (dockerfile) => {
   const stages = new Set();
   const unpinned = [];
-  for (const line of dockerfile.replace(/\\\r?\n/g, " ").split(/\r?\n/)) {
+  for (const line of dockerInstructions(dockerfile)) {
     const words = line.trim().split(/\s+/);
     if (words[0]?.toUpperCase() !== "FROM") {
       continue;
@@ -767,7 +805,10 @@ const main = async () => {
     lines.push("");
   }
   const summary = lines.join("\n");
-  console.log(summary);
+  // The summary quotes the author's files, so GitHub mustn't read a line of it
+  // as a workflow command.
+  const stop = randomUUID();
+  console.log(`::stop-commands::${stop}\n${summary}\n::${stop}::`);
   if (process.env.GITHUB_STEP_SUMMARY) {
     appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${summary}\n`);
   }
