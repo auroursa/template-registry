@@ -174,6 +174,10 @@ const compareVersions = (a, b) => {
     if (p !== q) {
       const [pn, qn] = [/^\d+$/.test(p), /^\d+$/.test(q)];
       if (pn && qn) {
+        // 01 and 1 are the same number, so neither is higher.
+        if (BigInt(p) === BigInt(q)) {
+          continue;
+        }
         return BigInt(p) < BigInt(q) ? -1 : 1;
       }
       if (pn !== qn) {
@@ -278,7 +282,9 @@ let organizationNames;
  */
 const takenNames = async () => {
   if (!organizationNames) {
-    organizationNames = new Map();
+    // Kept only once every repository is read, so an error can't leave a
+    // partial list for the next file.
+    const names = new Map();
     for (let page = 1; ; page += 1) {
       const repositories = await github(
         `/orgs/${ORGANIZATION}/repos?type=public&per_page=100&page=${page}`
@@ -295,11 +301,12 @@ const takenNames = async () => {
         const read = readTemplate(text);
         const name = read.status === "listed" ? read.manifest.name : read.name;
         if (name) {
-          organizationNames.set(name, repository.full_name);
+          names.set(name, repository.full_name);
         }
       }
       if (repositories.length < 100) {
-        return organizationNames;
+        organizationNames = names;
+        break;
       }
     }
   }
@@ -732,6 +739,7 @@ const main = async () => {
 
   const reports = [];
   const outside = [];
+  const named = [];
   let history;
   for (const file of files) {
     const path = file.filename;
@@ -761,6 +769,10 @@ const main = async () => {
     try {
       history ??= await registryHistory();
       const text = await contents(repository, path, head);
+      const entry = parseEntry(text);
+      if (!entry.error) {
+        named.push({ path, url: entry.repository });
+      }
       reports.push({
         path,
         ...(await checkEntry({
@@ -774,6 +786,18 @@ const main = async () => {
       });
     } catch (error) {
       reports.push({ path, results: [fail(`The check couldn't finish: ${error.message}`)] });
+    }
+  }
+  // A repository holds one template, so two files in one pull request can't
+  // both name it; main's history can't show this, since neither is listed yet.
+  for (const { path, url } of named) {
+    const others = named
+      .filter((other) => other.path !== path && sameRepository(other.url, url))
+      .map((other) => other.path);
+    if (others.length > 0) {
+      reports
+        .find((report) => report.path === path)
+        .results.push(fail(`${others.join(", ")} also names ${url}; a repository holds one template.`));
     }
   }
 
