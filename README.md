@@ -24,7 +24,8 @@ Listing a template here keeps you in full control of your repository:
 Install the Photon template skill (alongside the Photon 2.0 skill) and let your coding agent package your agent, write and validate `photon.jsonc`, run preflight checks, and open the registry PR for you:
 
 ```sh
-npx skills add photon-hq/skills --skill photon --skill photon-template
+npx skills add photon-hq/skills --skill photon
+npx skills add photon-hq/skills --skill photon-template
 ```
 
 Then ask your agent:
