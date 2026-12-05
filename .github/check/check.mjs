@@ -463,9 +463,11 @@ export const checkCommit = async ({
     } else {
       const taken = (await takenNames()).get(manifest.name);
       results.push(
-        taken
+        taken && !sameRepository(`https://github.com/${taken}`, entry.repository)
           ? fail(`The name ${manifest.name} is taken by ${taken}.`)
-          : pass(`The name ${manifest.name} isn't taken in ${ORGANIZATION}.`)
+          : taken
+            ? pass(`The name ${manifest.name} belongs to ${taken} in ${ORGANIZATION}.`)
+            : pass(`The name ${manifest.name} isn't taken in ${ORGANIZATION}.`)
       );
     }
   }
