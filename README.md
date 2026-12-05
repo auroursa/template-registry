@@ -71,9 +71,6 @@ Looking at a real template is the fastest way to see how everything fits togethe
 - [**Vercel Eve Agent**](https://github.com/photon-comm/eve-agent) — webhook delivery, deploys to both **Vercel** and **Railway** (multi-channel, optional user variables).
 - [**OpenClaw Photon**](https://github.com/photon-comm/openclaw-photon) — stream delivery, deploys to **Railway** with persistent volume storage.
 
-> [!NOTE]
-> Photon's own repositories in `photon-comm` are maintained directly in that org and omit `links.source`. Community submissions to this registry must set `links.source` to your repository URL.
-
 ## How listing and deploys work
 
 ```mermaid
@@ -107,7 +104,7 @@ Every PR runs [`.github/check/check.mjs`](./.github/check/check.mjs) against you
 - **Public GitHub repository:** Accessible via unauthenticated `git ls-remote`.
 - **Tag matches commit:** `tag` exists in your repository and resolves to the exact 40-character `commit` SHA.
 - **Valid `photon.jsonc` at repo root:** Passes `npx --yes @photon-ai/template@latest check photon.jsonc`, is a single template (`kind` is not `workspace`), and any referenced `icon` or `cover` files are committed.
-- **Matching, available `name`:** `name` matches `templates/<name>.json`, isn't used by any public `photon-comm` repository (archived ones included), and was never listed for another repository here.
+- **Matching, available `name`:** `name` matches `templates/<name>.json`, isn't used by another public `photon-comm` repository (archived ones included), and was never listed for another repository here.
 - **Strictly higher semver `version`:** Higher than every version previously listed for this template (rollbacks are the only exception).
 - **Railway builds from a `Dockerfile`:** `hosts.railway.build.type` is `"dockerfile"` (the default, not `"image"`), the Dockerfile exists inside `hosts.railway.rootDirectory`, and every pulled `FROM` is digest-pinned.
 - **Committed lockfiles in deploy scope:** Every dependency manifest has a lockfile next to it or in a parent directory within the allowed scope (Railway: inside `hosts.railway.rootDirectory` only; Vercel: inside `hosts.vercel.rootDirectory` or above up to repo root; no cloud host: whole repo). A `requirements.txt` with uncommented `--hash` entries counts as locked.
