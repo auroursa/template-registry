@@ -37,7 +37,7 @@ Then ask your agent:
 1. **Add and validate `photon.jsonc`** at the root of your public GitHub repository (see [`docs/photon-jsonc.md`](./docs/photon-jsonc.md)):
 
    ```sh
-   npx --yes @photon-ai/template@0.5.0 check photon.jsonc
+   npx --yes @photon-ai/template@latest check photon.jsonc
    ```
 
 2. **Tag the commit you want listed**, push the tag, and copy its full 40-character commit SHA:
@@ -106,7 +106,7 @@ Every PR runs [`.github/check/check.mjs`](./.github/check/check.mjs) against you
 
 - **Public GitHub repository:** Accessible via unauthenticated `git ls-remote`.
 - **Tag matches commit:** `tag` exists in your repository and resolves to the exact 40-character `commit` SHA.
-- **Valid `photon.jsonc` at repo root:** Passes `npx --yes @photon-ai/template@0.5.0 check photon.jsonc`, is a single template (`kind` is not `workspace`), and any referenced `icon` or `cover` files are committed.
+- **Valid `photon.jsonc` at repo root:** Passes `npx --yes @photon-ai/template@latest check photon.jsonc`, is a single template (`kind` is not `workspace`), and any referenced `icon` or `cover` files are committed.
 - **Matching, available `name`:** `name` matches `templates/<name>.json`, isn't used by any public `photon-comm` repository (archived ones included), and was never listed for another repository here.
 - **Strictly higher semver `version`:** Higher than every version previously listed for this template (rollbacks are the only exception).
 - **Railway builds from a `Dockerfile`:** `hosts.railway.build.type` is `"dockerfile"` (the default, not `"image"`), the Dockerfile exists inside `hosts.railway.rootDirectory`, and every pulled `FROM` is digest-pinned.

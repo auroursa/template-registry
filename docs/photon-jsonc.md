@@ -4,10 +4,10 @@
 
 It is JSON with `//` and `/* */` comments and trailing commas, up to **64 KiB**. Photon reads the file on the repository's default branch (for a listed template, the `photon-comm` mirror's `main`).
 
-Validate locally with the same checker version the registry uses:
+Validate locally with the latest `@photon-ai/template` checker:
 
 ```sh
-npx --yes @photon-ai/template@0.5.0 check photon.jsonc
+npx --yes @photon-ai/template@latest check photon.jsonc
 ```
 
 Add `--normalized` to print the manifest with all defaults applied. Exit codes: `0` valid (warnings print without failing), `1` validation error or feature needing a newer Photon, `2` file could not be read. The JSON Schema ships in the same package at `@photon-ai/template/schema/v1.json`.
@@ -199,7 +199,7 @@ Omit `hosts` when the agent is meant to run only on the user's machine:
 ## Format version and compatibility
 
 - `specVersion` *(required)*: `1`. Higher numbers fail with `E_SPEC_TOO_NEW`.
-- `compatibilityDate` *(required)*: `YYYY-MM-DD` date of the Photon behavior your template targets. Use `"2026-10-13"` (both the earliest date and the latest one `@photon-ai/template@0.5.0` recognizes). Future or later dates fail the checker.
+- `compatibilityDate` *(required)*: `YYYY-MM-DD` date of the Photon behavior your template targets. Use `"2026-10-13"` (both the earliest date and the latest one the current checker recognizes). Future or later dates fail the checker.
 - `compatibilityFlags`: omit it. Photon defines no flags yet; any value fails with `E_FLAG_UNKNOWN`.
 - `kind`: omit it (defaults to `"template"`). The registry rejects `"workspace"`.
 - `$schema`: ignored by Photon; enables editor autocomplete.
@@ -215,7 +215,7 @@ Omit `hosts` when the agent is meant to run only on the user's machine:
   - Rendered on a **white square** on the template card and a **white circle** in the wide-screen preview (fallback: generic chat icon).
   - Design tips: use a **1:1 square** with safe padding so the circular preview doesn't clip edges, avoid pure white artwork on a transparent background (invisible on the white backdrop), and make SVGs self-contained (embed fonts/images).
 - `cover`: `./` path like `icon`, ending in `.png`, `.webp`, or `.svg` (formats that support transparency; `.jpg`/`.jpeg` are not accepted). Must exist (`E_COVER_MISSING`).
-  - **Availability note:** `@photon-ai/template@0.5.0` and the Templates API support `cover`, while dashboard card rendering is coming soon (cards currently show Photon's generated background art).
+  - **Availability note:** Supported from `@photon-ai/template` 0.5.0+ and the Templates API, while dashboard card rendering is coming soon (cards currently show Photon's generated background art).
   - Recommended guidelines (not checked automatically):
     - **Transparent background with decorative elements** — do not use a solid white or solid-color background. The card background and overlaid title/subtitle automatically switch between light and dark themes.
     - **Theme-safe colors:** Because the card renders `cover` as an `<img>` (which does not inherit page CSS colors), avoid pure black (`#000`) or pure white (`#FFF`) elements. Use neutral grays or semi-transparent / muted accents that read cleanly on both light and dark cards without competing with text.
