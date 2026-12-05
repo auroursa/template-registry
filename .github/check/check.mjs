@@ -573,7 +573,10 @@ export const checkCommit = async ({
     scopes.push({ limit: root, root });
   }
   if (vercel) {
-    scopes.push({ limit: ".", root: fromRoot(vercel.rootDirectory) });
+    const root = fromRoot(vercel.rootDirectory);
+    if (!scopes.some((scope) => scope.root === root && scope.limit === ".")) {
+      scopes.push({ limit: ".", root });
+    }
   }
   if (scopes.length === 0) {
     scopes.push({ limit: ".", root: "." });
