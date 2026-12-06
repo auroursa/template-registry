@@ -1,7 +1,8 @@
 // Checks each file a pull request adds or changes under templates/ against
 // the author's repository it names: the tag points to the commit, and
 // photon.jsonc at that commit is a template Photon can list and a reviewer
-// can trust to run what the commit holds.
+// can trust to run what the commit holds, or the digest-pinned image it names
+// for the reviewer to vet.
 //
 // It reads the pull request and the author's repository only as data, through
 // GitHub's API and git ls-remote, and never runs code from either.
@@ -27,6 +28,11 @@ const REPOSITORY =
 const TAG = /^(?!.*\.\.)[A-Za-z0-9][A-Za-z0-9._/+-]{0,127}$/;
 const COMMIT = /^[0-9a-f]{40}$/;
 const PINNED = /@sha256:[0-9a-f]{64}$/;
+// An image reference as Docker reads it, pinned by digest. @photon-ai/template
+// only asks for non-space characters before the digest, so a Markdown link
+// could pass and show the reviewer another name in the summary.
+const IMAGE =
+  /^(?:[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)*(?::\d+)?\/)?[a-z0-9]+(?:(?:[._]|__|-+)[a-z0-9]+)*(?:\/[a-z0-9]+(?:(?:[._]|__|-+)[a-z0-9]+)*)*(?::\w[\w.-]{0,127})?@sha256:[0-9a-f]{64}$/;
 const VERSION = /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?$/;
 
 /**
@@ -515,11 +521,21 @@ export const checkCommit = async ({
 
   const { railway, vercel } = manifest.hosts;
   if (railway?.build.type === "image") {
+    const { image } = railway.build;
+    // IMAGE has no backtick, so the code span shows the reference as it is.
     results.push(
-      pass(`Railway runs the digest-pinned image ${railway.build.image}.`),
-      note(
-        "Confirm during review that this image comes from a public, auditable source repository or build."
-      )
+      ...(IMAGE.test(image)
+        ? [
+            pass(`Railway runs the digest-pinned image \`${image}\`.`),
+            note(
+              "Confirm during review that this image comes from a public, auditable source repository or build."
+            ),
+          ]
+        : [
+            fail(
+              "hosts.railway.build.image isn't an image reference pinned by digest, such as `ghcr.io/owner/name@sha256:<digest>`."
+            ),
+          ])
     );
   } else if (railway) {
     // Railway reads only the root directory, and the Dockerfile path from it.
@@ -535,7 +551,7 @@ export const checkCommit = async ({
         unpinned.length === 0
           ? pass(`Railway builds ${dockerfile}, and every FROM in it is pinned by digest.`)
           : fail(
-              `${dockerfile} builds FROM ${unpinned.join(", ")} without a digest; pin each, such as node:24@sha256:<digest>.`
+              `${dockerfile} builds FROM ${unpinned.join(", ")} without a digest; pin each, such as \`node:24@sha256:<digest>\`.`
             )
       );
     } else {
@@ -646,7 +662,7 @@ export const checkCommit = async ({
   } else {
     results.push(
       note(
-        `links.source points to ${source} (different from template repository ${entry.repository}); verify during review that it is the real upstream project and not misleading.`
+        `links.source points to ${source} (different from the template repository ${entry.repository}); verify during review that it is the real upstream project and not misleading.`
       )
     );
   }
