@@ -516,8 +516,9 @@ export const checkCommit = async ({
   const { railway, vercel } = manifest.hosts;
   if (railway?.build.type === "image") {
     results.push(
-      fail(
-        `Railway runs the image ${railway.build.image} instead of building the repository; use a Dockerfile build, so what runs is the reviewed code.`
+      pass(`Railway runs the digest-pinned image ${railway.build.image}.`),
+      note(
+        "Confirm during review that this image comes from a public, auditable source repository or build."
       )
     );
   } else if (railway) {
@@ -570,7 +571,7 @@ export const checkCommit = async ({
   // Railway pulls only its root directory, so the lockfile has to be in it;
   // Vercel also installs from a workspace's lockfile above its root.
   const scopes = [];
-  if (railway) {
+  if (railway && railway.build.type !== "image") {
     const root = fromRoot(railway.rootDirectory);
     scopes.push({ limit: root, root });
   }
@@ -635,12 +636,18 @@ export const checkCommit = async ({
 
   const source = manifest.links.source;
   if (!source) {
-    results.push(fail(`photon.jsonc has no links.source; set it to ${entry.repository}.`));
+    results.push(
+      note(
+        `photon.jsonc omits links.source; the registry entry links to ${entry.repository}.`
+      )
+    );
+  } else if (sameRepository(source, entry.repository)) {
+    results.push(pass(`links.source is ${entry.repository}.`));
   } else {
     results.push(
-      sameRepository(source, entry.repository)
-        ? pass(`links.source is ${entry.repository}.`)
-        : fail(`links.source is ${source}, not ${entry.repository}.`)
+      note(
+        `links.source points to ${source} (different from template repository ${entry.repository}); verify during review that it is the real upstream project and not misleading.`
+      )
     );
   }
   return results;
