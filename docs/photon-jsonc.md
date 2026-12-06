@@ -47,7 +47,8 @@ Add `--normalized` to print the manifest with all defaults applied. Exit codes: 
 | `vars` | no | Values users fill in at deploy time, or Photon generates. |
 | `hosts` | no | Cloud hosts Photon can deploy to (`vercel`, `railway`, or both for webhooks). |
 | `selfRun` | no | Local **Run it yourself** guide path and env file name. |
-| `license`, `links` | for registry | Open-source SPDX license and repo URL (`links.source`). |
+| `license` | for registry | Open-source SPDX license (checked by reviewers). |
+| `links` | no | Optional URLs (`source`, `docs`, `support`). |
 | `author` | no | Author metadata (accepted, not shown by Photon yet). |
 | `$schema`, `kind`, `compatibilityFlags` | no | Optional tooling/format fields; omit `kind` and `compatibilityFlags`. |
 
@@ -68,7 +69,6 @@ A webhook template can target **Vercel**, **Railway**, or **both** (listed in pr
   "title": "Weather Agent",
   "description": "Texts back the forecast for any city you name.",
   "icon": "./icon.png",
-  "cover": "./cover.png",
   "categories": ["weather"],
   "author": { "name": "Alice", "url": "https://github.com/alice" },
   "license": "MIT",
@@ -168,6 +168,46 @@ Stream agents hold an outbound Socket.IO connection to Photon and need no public
 }
 ```
 
+### Thin Railway image template (no cloned source code)
+
+When an upstream open-source agent publishes a public container image, your template repository only needs `photon.jsonc` and a `README.md` (with `docker run` instructions for **Run it yourself**):
+
+```jsonc
+{
+  "$schema": "https://photon.codes/schema/template/v1.json",
+  "specVersion": 1,
+  "compatibilityDate": "2026-10-13",
+
+  "name": "my-image-agent",
+  "version": "1.0.0",
+  "title": "My Image Agent",
+  "description": "Deploys an auditable upstream agent image on Railway over iMessage.",
+  "license": "MIT",
+  // Optional: omit, point to this template repo, or credit the upstream open-source repo.
+  "links": { "source": "https://github.com/openclaw/openclaw" },
+
+  "channels": [{ "type": "imessage", "lines": ["shared", "dedicated"], "defaultLine": "shared" }],
+  "delivery": { "type": "stream" },
+
+  "bindings": {
+    "PHOTON_PROJECT_ID": "photon.project.id",
+    "PHOTON_API_KEY": "photon.project.secret",
+    "PHOTON_ALLOWED_USERS": "photon.owner.phones"
+  },
+
+  "hosts": {
+    "railway": {
+      "build": {
+        "type": "image",
+        "image": "ghcr.io/openclaw/openclaw@sha256:e73f689d663567f0fe3c5a85c54beb3e102dc21f0814bf375e9039ee2d2df51b"
+      },
+      "volumes": [{ "mountPath": "/data", "sizeMB": 512 }]
+    }
+  },
+  "selfRun": { "guide": "./README.md#run-it-yourself", "envFile": ".env" }
+}
+```
+
 ### Run it yourself only (no cloud host)
 
 Omit `hosts` when the agent is meant to run only on the user's machine:
@@ -215,7 +255,7 @@ Omit `hosts` when the agent is meant to run only on the user's machine:
   - Rendered on a **white square** on the template card and a **white circle** in the wide-screen preview (fallback: generic chat icon).
   - Design tips: use a **1:1 square** with safe padding so the circular preview doesn't clip edges, avoid pure white artwork on a transparent background (invisible on the white backdrop), and make SVGs self-contained (embed fonts/images).
 - `cover`: `./` path like `icon`, ending in `.png`, `.webp`, or `.svg` (formats that support transparency; `.jpg`/`.jpeg` are not accepted). Must exist (`E_COVER_MISSING`).
-  - **Availability note:** Supported from `@photon-ai/template` 0.5.0+ and the Templates API, while dashboard card rendering is coming soon (cards currently show Photon's generated background art).
+  - **Availability note (coming in `0.5.0`):** Not yet accepted by `@photon-ai/template@0.4.1` (causes `E_SCHEMA`). Once `0.5.0` ships, `@photon-ai/template` and the Templates API support `cover`, while dashboard card rendering is coming soon (cards currently show Photon's generated background art).
   - Recommended guidelines (not checked automatically):
     - **Transparent background with decorative elements** — do not use a solid white or solid-color background. The card background and overlaid title/subtitle automatically switch between light and dark themes.
     - **Theme-safe colors:** Because the card renders `cover` as an `<img>` (which does not inherit page CSS colors), avoid pure black (`#000`) or pure white (`#FFF`) elements. Use neutral grays or semi-transparent / muted accents that read cleanly on both light and dark cards without competing with text.
@@ -226,7 +266,7 @@ Omit `hosts` when the agent is meant to run only on the user's machine:
 
 - `license`: open-source SPDX identifier (max 64 chars, e.g. `"MIT"`, `"Apache-2.0"`). Required by the registry (checked by reviewers).
 - `links`:
-  - `source`: `https://` URL. Required by the registry and must match `repository` in `templates/<name>.json`.
+  - `source`: optional `https://` URL (your template repository or an upstream open-source project you wrap). Checked by reviewers when it differs from `templates/<name>.json`; not shown by Photon yet.
   - `docs`, `support`: `https://` URL or `./` path with optional `#anchor`. Accepted by the schema; not shown by Photon yet.
 - `author`: `{ "name": "...", "url": "https://...", "email": "..." }` (`name` required if `author` is present, max 64 chars). Accepted; not shown by Photon yet.
 
@@ -329,7 +369,7 @@ Where values are collected:
 | Host | Supported `delivery.type` | Notes |
 | --- | --- | --- |
 | `vercel` | `webhook` | Clones the mirror into the user's GitHub account. |
-| `railway` | `webhook`, `stream` | Builds from your committed `Dockerfile`. |
+| `railway` | `webhook`, `stream` | Builds from your committed `Dockerfile` or runs a digest-pinned image. |
 | **Run it yourself** | `webhook`, `stream` | Always offered last (omit `hosts` for local-only). |
 
 The New project page lists your declared hosts **in the order their keys appear in `hosts`**, using the first as the default, followed by **Run it yourself**. A webhook template can declare both `vercel` and `railway`.
@@ -342,8 +382,8 @@ The New project page lists your declared hosts **in the order their keys appear 
 ### `hosts.railway`
 
 - `build`: defaults to `{ "type": "dockerfile", "path": "Dockerfile" }`.
-  - `{ "type": "dockerfile", "path": "Dockerfile" }`: `path` is relative to `rootDirectory`.
-  - `{ "type": "image", "image": "<image>@sha256:<digest>" }`: valid in schema, **rejected by this registry** — always use `dockerfile`.
+  - `{ "type": "dockerfile", "path": "Dockerfile" }`: `path` is relative to `rootDirectory`; every pulled `FROM` must be pinned by digest.
+  - `{ "type": "image", "image": "<image>@sha256:<64-hex>" }`: runs a prebuilt multi-arch image pinned by lowercase SHA-256 digest (no `Dockerfile` or cloned source code needed; reviewers confirm the image comes from a public, auditable source/build).
 - `rootDirectory`: `"."` (default) or `./…`.
 - `start`: optional start command override, up to 512 chars.
 - `volumes`: at most one volume, `[{ "mountPath": "/data", "sizeMB": 512 }]` (`mountPath` absolute path; optional `sizeMB` ≥ 128, applied when first created).
@@ -379,6 +419,6 @@ Errors fail the check (exit `1`); warnings print without failing. Codes marked *
 | `E_VAR_DEFAULT` | Variable `default` does not match its `type`, `options`, or `pattern`. |
 | `W_REQUIRED_WITH_DEFAULT` | Warning: variable has both `required: true` and `default`. |
 | `E_HOST_DELIVERY` | Declared host does not support `delivery.type`. |
-| `E_ICON_MISSING`, `E_COVER_MISSING` | Referenced `icon` or `cover` file does not exist in the repo. |
+| `E_ICON_MISSING`, `E_COVER_MISSING` | Referenced `icon` or `cover` (coming in `0.5.0`) file does not exist in the repo. |
 | `E_SECRET_LITERAL` | A string (anywhere except `$schema`, including `x-` fields and descriptions) looks like a real credential (`pho_sk_`, `whsec_`, `sk-`, `ghp_`, `xox…-`). |
 | `W_PATH_MISSING` | Warning (workspace manifests only): listed template directory does not exist. |
