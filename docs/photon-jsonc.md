@@ -41,7 +41,7 @@ Add `--normalized` to print the manifest with all defaults applied. Exit codes: 
 | `description` | yes | Short summary used for catalog search. |
 | `channels` | yes | Messaging channels the agent supports. |
 | `delivery` | yes | How messages reach the agent (`webhook` or `stream`). |
-| `icon`, `cover` | no | Icon and card artwork files in your repo. |
+| `icon`, `cover` | no | Icon and card artwork files in your repo (`cover` coming in `0.5.0`). |
 | `categories` | no | Search keywords (up to 5). |
 | `bindings` | no | Photon-provided values injected as env vars. |
 | `vars` | no | Values users fill in at deploy time, or Photon generates. |
@@ -255,7 +255,7 @@ Omit `hosts` when the agent is meant to run only on the user's machine:
   - Rendered on a **white square** on the template card and a **white circle** in the wide-screen preview (fallback: generic chat icon).
   - Design tips: use a **1:1 square** with safe padding so the circular preview doesn't clip edges, avoid pure white artwork on a transparent background (invisible on the white backdrop), and make SVGs self-contained (embed fonts/images).
 - `cover`: `./` path like `icon`, ending in `.png`, `.webp`, or `.svg` (formats that support transparency; `.jpg`/`.jpeg` are not accepted). Must exist (`E_COVER_MISSING`).
-  - **Availability note (coming in `0.5.0`):** Not yet accepted by `@photon-ai/template@0.4.1` (causes `E_SCHEMA`). Once `0.5.0` ships, `@photon-ai/template` and the Templates API support `cover`, while dashboard card rendering is coming soon (cards currently show Photon's generated background art).
+  - **Availability note (coming in `0.5.0`):** Not yet accepted by `@photon-ai/template@0.4.1` (causes `E_SCHEMA`). Once `0.5.0` ships and [`.github/check/package.json`](../.github/check/package.json) bumps to `0.5.0`, both the CLI/registry check and the Templates API will accept `cover`, while dashboard card rendering is coming soon (cards currently show Photon's generated background art).
   - Recommended guidelines (not checked automatically):
     - **Transparent background with decorative elements** — do not use a solid white or solid-color background. The card background and overlaid title/subtitle automatically switch between light and dark themes.
     - **Theme-safe colors:** Because the card renders `cover` as an `<img>` (which does not inherit page CSS colors), avoid pure black (`#000`) or pure white (`#FFF`) elements. Use neutral grays or semi-transparent / muted accents that read cleanly on both light and dark cards without competing with text.
@@ -275,7 +275,7 @@ Omit `hosts` when the agent is meant to run only on the user's machine:
 `channels` *(required)* lists 1–6 unique channel types (`E_CHANNEL_DUPLICATE`). Setup asks which channel to configure first in your listed order, defaulting to the first entry.
 
 - **`imessage`** and **`whatsapp_personal`** accept:
-  - `lines`: `["shared"]`, `["dedicated"]`, or `["shared", "dedicated"]` (default).
+  - `lines`: `["shared"]`, `["dedicated"]` (also set `"defaultLine": "dedicated"`, since `defaultLine` defaults to `"shared"`), or `["shared", "dedicated"]` (default).
   - `defaultLine`: `"shared"` (default) or `"dedicated"`. Must be in `lines` (`E_DEFAULT_LINE`). When both are listed, a project that already has a dedicated line starts on `dedicated`, and non-owner/non-admin members start on `shared`.
   - Note: `whatsapp_personal` is not enabled for every project yet.
 - **`whatsapp_business`**, **`telegram`**, **`sms`**, and **`email`** take no extra fields. The New project page sets them up before deploy (connects a bot/account/domain or buys an SMS number).

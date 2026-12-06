@@ -19,28 +19,15 @@ Listing a template here keeps you in full control of your repository:
 
 ## Quick start
 
-### Option A: Use a coding agent (recommended)
-
-Install the Photon template skill (alongside the Photon 2.0 skill) and let your coding agent package your agent, write and validate `photon.jsonc`, run preflight checks, and open the registry PR for you:
-
-```sh
-npx skills add photon-hq/skills --skill photon
-npx skills add photon-hq/skills --skill photon-template
-```
-
-Then ask your agent:
-
-> *Package this agent as a Photon template and submit it to `photon-comm/template-registry`.*
-
-### Option B: Submit manually
-
-1. **Add and validate `photon.jsonc`** at the root of your public GitHub repository (see [`docs/photon-jsonc.md`](./docs/photon-jsonc.md)):
+1. **Add and validate `photon.jsonc`** at the root of your public GitHub repository (see [`docs/photon-jsonc.md`](./docs/photon-jsonc.md); if you are building Photon 2.0 agent code with a coding agent, install the `photon` skill via `npx skills add photon-hq/skills --skill photon`):
 
    ```sh
    npx --yes @photon-ai/template@latest check photon.jsonc
    ```
 
-2. **Tag the commit you want listed**, push the tag, and copy its full 40-character commit SHA:
+   *(The registry check uses the version pinned in [`.github/check/package.json`](./.github/check/package.json).)*
+
+2. **Tag the commit you want listed**, push the tag, and copy its full 40-character commit SHA (tag names must start with a letter or digit and cannot contain `@` or `..`, e.g. `v1.0.0`):
 
    ```sh
    git tag v1.0.0
@@ -103,7 +90,7 @@ Every PR runs [`.github/check/check.mjs`](./.github/check/check.mjs) against you
 
 - **Public GitHub repository:** Accessible via unauthenticated `git ls-remote`.
 - **Tag matches commit:** `tag` exists in your repository and resolves to the exact 40-character `commit` SHA.
-- **Valid `photon.jsonc` at repo root:** Passes the `@photon-ai/template` version pinned in [`.github/check/package.json`](./.github/check/package.json), is a single template (`kind` is not `workspace`), and any referenced `icon` or `cover` files are committed.
+- **Valid `photon.jsonc` at repo root:** Passes the `@photon-ai/template` version pinned in [`.github/check/package.json`](./.github/check/package.json), is a single template (`kind` is not `workspace`), and any referenced `icon` (or `cover`, once the pinned checker updates to `0.5.0`) files are committed.
 - **Matching, available `name`:** `name` matches `templates/<name>.json`, isn't used by another public `photon-comm` repository (archived ones included), and was never listed for another repository here.
 - **Strictly higher semver `version`:** Higher than every version previously listed for this template (rollbacks are the only exception).
 - **Railway image digests pinned:** Either `hosts.railway.build.type` is `"image"` with a lowercase `@sha256:<64-hex>` digest, or `"dockerfile"` (the default) where the Dockerfile exists inside `hosts.railway.rootDirectory` and every pulled `FROM` is digest-pinned.
