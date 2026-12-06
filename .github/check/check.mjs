@@ -660,9 +660,12 @@ export const checkCommit = async ({
   } else if (sameRepository(source, entry.repository)) {
     results.push(pass(`links.source is ${entry.repository}.`));
   } else {
+    // A code span shows the URL as it is: the schema's uri format allows
+    // character references such as &#103;, which Markdown would decode into
+    // another address, and doesn't allow the backtick that would end the span.
     results.push(
       note(
-        `links.source points to ${source} (different from the template repository ${entry.repository}); verify during review that it is the real upstream project and not misleading.`
+        `links.source points to \`${source}\` (different from the template repository ${entry.repository}); verify during review that it is the real upstream project and not misleading.`
       )
     );
   }
@@ -783,7 +786,7 @@ const main = async () => {
     if (!match) {
       reports.push({
         path,
-        results: [fail("templates/ holds one <name>.json per template, named after it.")],
+        results: [fail("templates/ holds one `<name>.json` per template, named after it.")],
       });
       continue;
     }
