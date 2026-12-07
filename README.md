@@ -19,7 +19,22 @@ Listing a template here keeps you in full control of your repository:
 
 ## Quick start
 
-1. **Add and validate `photon.jsonc`** at the root of your public GitHub repository (see [`docs/photon-jsonc.md`](./docs/photon-jsonc.md); if you are building Photon 2.0 agent code with a coding agent, install the `photon` skill via `npx skills add photon-hq/skills --skill photon`):
+### Option A: Use a coding agent (recommended)
+
+Install the `photon-template` skill (alongside the `photon` skill for Photon 2.0 API code) and let your coding agent package your agent, write and validate `photon.jsonc`, run preflight checks, and open the registry PR for you:
+
+```sh
+npx skills add photon-hq/skills --skill photon
+npx skills add photon-hq/skills --skill photon-template
+```
+
+Then ask your agent:
+
+> *Package this agent as a Photon template and submit it to `photon-comm/template-registry`.*
+
+### Option B: Submit manually
+
+1. **Add and validate `photon.jsonc`** at the root of your public GitHub repository (see [`docs/photon-jsonc.md`](./docs/photon-jsonc.md)):
 
    ```sh
    npx --yes @photon-ai/template@latest check photon.jsonc
