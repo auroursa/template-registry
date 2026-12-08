@@ -316,7 +316,7 @@ Write each entry as a source string or `{ "from": "<source>", "format": "csv" | 
 | `photon.project.secret` | Fresh project API key (`project:read`, `project:write`, `insights:write`). Required for **stream** online detection; checker warns (`W_NO_PROJECT_SECRET`) if omitted. Earlier offline deploys' keys are revoked when a new deploy starts. |
 | `photon.api.url` | Photon API root origin **without `/v1`** (e.g. `https://api.photon.codes`). |
 | `photon.webhook.secret` | Webhook signing secret. **Required by all webhook templates** (both Vercel and Railway) — Photon only creates the deployment's webhook when this is bound. Webhook delivery only (`E_BINDING_NEEDS_WEBHOOK`). |
-| `photon.owner.phones` | Shared line: paired phone numbers/addresses (deploy fails if nobody is paired). Dedicated line or lineless channel: empty (`""` in `csv`, `[]` in `json`) meaning answer everyone. |
+| `photon.owner.phones` | Shared line: paired phone numbers/addresses (deploy fails if nobody is paired). Dedicated line or lineless channel: empty (`""` in `csv`, `[]` in `json`), since Photon does not pair an owner handle beforehand. General-purpose assistants may treat empty as answering everyone; privileged or personal agents (e.g., local/container execution) should instead use runtime pairing or require explicit local owner configuration rather than silently dropping messages. |
 | `photon.line.number` | Dedicated line number, or the shared line number of the first pairing. Refuses deploy with `LINE_PENDING` while a dedicated line is still provisioning; fails on lineless channels. |
 | `photon.deployment.id` | Deployment ID (`pho_dpl_…`). |
 
@@ -392,7 +392,7 @@ The New project page lists your declared hosts **in the order their keys appear 
 
 ## Run it yourself
 
-- `selfRun.guide`: `./` file path inside your repository with optional `#anchor` (e.g. `"./README.md#run-it-yourself"`). The schema also accepts `https://`, **but this registry requires a local `./` file**. Defaults to your repository's `README.md`.
+- `selfRun.guide`: `./` file path inside your repository with optional `#anchor` (e.g. `"./README.md#run-it-yourself"` for a standalone template, or a dedicated file like `"./docs/photon-setup.md"` when wrapping or forking a large upstream repo so coding agents reading the full file aren't sidetracked by upstream `Quick Start` instructions). The schema also accepts `https://`, **but this registry requires a local `./` file**. Defaults to your repository's `README.md`.
 - `selfRun.envFile`: filename with no directory separator, `".env"` by default.
 
 ## Error and warning codes
