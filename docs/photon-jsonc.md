@@ -41,7 +41,7 @@ Add `--normalized` to print the manifest with all defaults applied. Exit codes: 
 | `description` | yes | Short summary used for catalog search. |
 | `channels` | yes | Messaging channels the agent supports. |
 | `delivery` | yes | How messages reach the agent (`webhook` or `stream`). |
-| `icon`, `cover` | no | Icon and card artwork files in your repo (`cover` in `0.5.0+`; wait until the registry bumps past `0.4.1`). |
+| `icon`, `cover` | no | Icon and card artwork files in your repo. |
 | `categories` | no | Search keywords (up to 5). |
 | `bindings` | no | Photon-provided values injected as env vars. |
 | `vars` | no | Values users fill in at deploy time, or Photon generates. |
@@ -255,7 +255,6 @@ Omit `hosts` when the agent is meant to run only on the user's machine:
   - Rendered on a **white square** on the template card and a **white circle** in the wide-screen preview (fallback: generic chat icon).
   - Design tips: use a **1:1 square** with safe padding so the circular preview doesn't clip edges, avoid pure white artwork on a transparent background (invisible on the white backdrop), and make SVGs self-contained (embed fonts/images).
 - `cover`: `./` path like `icon`, ending in `.png`, `.webp`, or `.svg` (formats that support transparency; `.jpg`/`.jpeg` are not accepted). Must exist (`E_COVER_MISSING`).
-  - **Availability note (`0.5.0+`):** Accepted by `@photon-ai/template@0.5.0` (current npm `latest`), while [`.github/check/package.json`](../.github/check/package.json) still pins `0.4.1` (which rejects `cover` with `E_SCHEMA`). Don't set `cover` until the registry bumps its pinned checker to `0.5.0` or later (dashboard card rendering is also still rolling out; cards currently show Photon's generated background art).
   - Recommended guidelines (not checked automatically):
     - **Transparent background with decorative elements** — do not use a solid white or solid-color background. The card background and overlaid title/subtitle automatically switch between light and dark themes.
     - **Theme-safe colors:** Because the card renders `cover` as an `<img>` (which does not inherit page CSS colors), avoid pure black (`#000`) or pure white (`#FFF`) elements. Use neutral grays or semi-transparent / muted accents that read cleanly on both light and dark cards without competing with text.
@@ -419,6 +418,6 @@ Errors fail the check (exit `1`); warnings print without failing. Codes marked *
 | `E_VAR_DEFAULT` | Variable `default` does not match its `type`, `options`, or `pattern`. |
 | `W_REQUIRED_WITH_DEFAULT` | Warning: variable has both `required: true` and `default`. |
 | `E_HOST_DELIVERY` | Declared host does not support `delivery.type`. |
-| `E_ICON_MISSING`, `E_COVER_MISSING` | Referenced `icon` or `cover` (`0.5.0+`) file does not exist in the repo. |
+| `E_ICON_MISSING`, `E_COVER_MISSING` | Referenced `icon` or `cover` file does not exist in the repo. |
 | `E_SECRET_LITERAL` | A string (anywhere except `$schema`, including `x-` fields and descriptions) looks like a real credential (`pho_sk_`, `whsec_`, `sk-`, `ghp_`, `xox…-`). |
 | `W_PATH_MISSING` | Warning (workspace manifests only): listed template directory does not exist. |

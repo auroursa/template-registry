@@ -105,7 +105,7 @@ Every PR runs [`.github/check/check.mjs`](./.github/check/check.mjs) against you
 
 - **Public GitHub repository:** Accessible via unauthenticated `git ls-remote`.
 - **Tag matches commit:** `tag` exists in your repository and resolves to the exact 40-character `commit` SHA.
-- **Valid `photon.jsonc` at repo root:** Passes the `@photon-ai/template` version pinned in [`.github/check/package.json`](./.github/check/package.json), is a single template (`kind` is not `workspace`), and any referenced `icon` (or `cover`, once the pinned checker updates to `0.5.0`) files are committed.
+- **Valid `photon.jsonc` at repo root:** Passes the `@photon-ai/template` version pinned in [`.github/check/package.json`](./.github/check/package.json), is a single template (`kind` is not `workspace`), and any referenced `icon` and `cover` files are committed.
 - **Matching, available `name`:** `name` matches `templates/<name>.json`, isn't used by another public `photon-comm` repository (archived ones included), and was never listed for another repository here.
 - **Strictly higher semver `version`:** Higher than every version previously listed for this template (rollbacks are the only exception).
 - **Railway image digests pinned:** Either `hosts.railway.build.type` is `"image"` with a lowercase `@sha256:<64-hex>` digest, or `"dockerfile"` (the default) where the Dockerfile exists inside `hosts.railway.rootDirectory` and every pulled `FROM` is digest-pinned.
