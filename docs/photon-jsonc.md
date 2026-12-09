@@ -283,7 +283,7 @@ Omit `hosts` when the agent is meant to run only on the user's machine:
 
 ## Starter message
 
-- `starterMessage`: 1–160 characters, one message for every channel. During setup on `imessage`, `whatsapp_personal`, and `sms`, the code to scan and the **Send message** button open the person's messaging app with this message typed in, ready to edit and send as their first text to your agent; without it, the dashboard types in `Hi`. Other channels type nothing in. Setup waits for your agent's reply, so pick a message it answers well.
+- `starterMessage`: 1–160 characters, not only spaces, one message for every channel. During setup on `imessage`, `whatsapp_personal`, and `sms`, the code to scan and the **Send message** button open the person's messaging app with this message typed in, ready to edit and send as their first text to your agent; without it, the dashboard types in `Hi`. Other channels type nothing in. Setup waits for your agent's reply, so pick a message it answers well.
   - **Availability note (`0.6.0+`):** Accepted by `@photon-ai/template@0.6.0`, while [`.github/check/package.json`](../.github/check/package.json) still pins `0.4.1` (which rejects `starterMessage` with `E_SCHEMA`). Don't set `starterMessage` until the registry bumps its pinned checker to `0.6.0` or later (the dashboard also still types in `Hi` until it reads this field).
   - Keep it short: a longer message makes a denser code to scan.
 
